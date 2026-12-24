@@ -1,0 +1,316 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function goalExists(userId, goalId) {
+      return exists(
+        /databases/$(database)/documents/users/$(userId)/goals/$(goalId)
+      );
+    }
+
+    function hasOnly(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function isFinitePositive(value) {
+      return value is number && value > 0 && value / value == 1;
+    }
+
+    function isFiniteNonnegative(value) {
+      return value is number
+        && value >= 0
+        && (value == 0 || value / value == 1);
+    }
+
+    function validRiskPreference(data) {
+      return !('investmentRiskPreference' in data)
+        || (data.investmentRiskPreference is string
+          && data.investmentRiskPreference in ['low', 'medium', 'high']);
+    }
+
+    function validProfile(data) {
+      return data.keys().hasAll(['name', 'email'])
+        && hasOnly(data, ['name', 'email', 'createdAt', 'investmentRiskPreference'])
+        && data.name is string
+        && data.name.matches('.*\\S.*')
+        && data.name.size() <= 100
+        && data.email is string
+        && data.email.matches('.*\\S.*')
+        && data.email.size() <= 254
+        && validRiskPreference(data);
+    }
+
+    function validTransactionCategory(data) {
+      return (data.type == 'expense'
+          && data.category in [
+            'Food', 'Travel', 'Shopping', 'Bills', 'Health', 'Education',
+            'Entertainment', 'Transfer', 'Other', 'Uncategorized'
+          ])
+        || (data.type == 'income'
+          && data.category in [
+            'Salary', 'Freelance', 'Business', 'Investment', 'Bonus', 'Other',
+            'Gift', 'Refund', 'Uncategorized'
+          ]);
+    }
+
+    function validTransaction(data, requireCreatedAt) {
+      return data.keys().hasAll([
+          'amount', 'description', 'category', 'date', 'type', 'source',
+          'categorySource', 'updatedAt'
+        ])
+        && hasOnly(data, [
+          'amount', 'description', 'category', 'date', 'type', 'source',
+          'categorySource', 'merchant', 'rawText', 'importFingerprint',
+          'createdAt', 'updatedAt'
+        ])
+        && (!requireCreatedAt || 'createdAt' in data)
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && isFinitePositive(data.amount)
+        && data.description is string
+        && data.description.matches('.*\\S.*')
+        && data.category is string
+        && data.category.matches('.*\\S.*')
+        && data.date is timestamp
+        && data.type in ['expense', 'income']
+        && data.source in ['manual', 'csv', 'sms']
+        && data.categorySource in ['user', 'pending', 'ai', 'user_corrected']
+        && (validTransactionCategory(data)
+          || (!requireCreatedAt
+            && data.type == resource.data.type
+            && data.category == resource.data.category))
+        && (!('merchant' in data)
+          || data.merchant == null || data.merchant is string)
+        && (!('rawText' in data)
+          || data.rawText == null || data.rawText is string)
+        && (!('importFingerprint' in data)
+          || data.importFingerprint == null || data.importFingerprint is string)
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function validBudgetCategory(category, allowLegacy) {
+      return category in [
+          'Food', 'Travel', 'Shopping', 'Bills', 'Health',
+          'Entertainment', 'Other'
+        ]
+        || (allowLegacy && category in ['Education', 'Transfer', 'Uncategorized']);
+    }
+
+    function validBudget(data, requireCreatedAt, allowLegacyCategory) {
+      return data.keys().hasAll(['category', 'limit', 'month', 'year', 'updatedAt'])
+        && hasOnly(data, ['category', 'limit', 'month', 'year', 'createdAt', 'updatedAt'])
+        && (!requireCreatedAt || 'createdAt' in data)
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && data.category is string
+        && validBudgetCategory(data.category, allowLegacyCategory)
+        && isFinitePositive(data.limit)
+        && data.month is int
+        && data.month >= 1 && data.month <= 12
+        && data.year is int
+        && data.year >= 2000 && data.year <= 2100
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function validGoalCategory(data, requireCreatedAt) {
+      return !('category' in data)
+        || data.category == null
+        || (data.category is string
+          && (data.category in [
+            'Emergency Fund', 'Education', 'Travel', 'Vehicle',
+            'Home', 'Technology', 'Other'
+          ]
+          || (!requireCreatedAt
+            && data.category == resource.data.category)));
+    }
+
+    function validGoal(data, requireCreatedAt) {
+      return data.keys().hasAll([
+          'name', 'targetAmount', 'initialSavedAmount', 'targetDate', 'updatedAt'
+        ])
+        && hasOnly(data, [
+          'name', 'category', 'targetAmount', 'initialSavedAmount',
+          'targetDate', 'createdAt', 'updatedAt'
+        ])
+        && (!requireCreatedAt || 'createdAt' in data)
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && data.name is string
+        && data.name.matches('.*\\S.*')
+        && isFinitePositive(data.targetAmount)
+        && isFiniteNonnegative(data.initialSavedAmount)
+        && data.targetDate is timestamp
+        && validGoalCategory(data, requireCreatedAt)
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function validContribution(data, requireCreatedAt) {
+      return data.keys().hasAll(['amount', 'contributedAt'])
+        && hasOnly(data, ['amount', 'contributedAt', 'createdAt'])
+        && (!requireCreatedAt || 'createdAt' in data)
+        && isFinitePositive(data.amount)
+        && data.contributedAt is timestamp
+        && (!requireCreatedAt || data.createdAt is timestamp)
+        && (!requireCreatedAt || data.createdAt == request.time);
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && validProfile(request.resource.data)
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner(userId)
+        && validProfile(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'investmentRiskPreference'])
+        && request.resource.data.email == resource.data.email
+        && (('createdAt' in resource.data
+              && request.resource.data.createdAt == resource.data.createdAt)
+            || (!('createdAt' in resource.data
+              && 'createdAt' in request.resource.data)));
+      allow delete: if isOwner(userId);
+
+      match /transactions/{transactionId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && validTransaction(request.resource.data, true)
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt == request.time;
+        allow update: if isOwner(userId)
+          && validTransaction(request.resource.data, false)
+          && (('createdAt' in resource.data
+                && request.resource.data.createdAt == resource.data.createdAt)
+              || (!('createdAt' in resource.data
+                && 'createdAt' in request.resource.data)));
+        allow delete: if isOwner(userId);
+      }
+
+      match /budgets/{budgetId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && validBudget(request.resource.data, true, true)
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt == request.time;
+        allow update: if isOwner(userId)
+          && validBudget(request.resource.data, false, true)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['limit', 'updatedAt'])
+          && request.resource.data.category == resource.data.category
+          && request.resource.data.month == resource.data.month
+          && request.resource.data.year == resource.data.year
+          && (('createdAt' in resource.data
+                && request.resource.data.createdAt == resource.data.createdAt)
+              || (!('createdAt' in resource.data
+                && 'createdAt' in request.resource.data)));
+        allow delete: if isOwner(userId);
+      }
+
+      match /goals/{goalId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && validGoal(request.resource.data, true)
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt == request.time;
+        allow update: if isOwner(userId)
+          && validGoal(request.resource.data, false)
+          && (('createdAt' in resource.data
+                && request.resource.data.createdAt == resource.data.createdAt)
+              || (!('createdAt' in resource.data
+                && 'createdAt' in request.resource.data)));
+        allow delete: if isOwner(userId);
+
+        match /contributions/{contributionId} {
+          allow read: if isOwner(userId);
+          allow create: if isOwner(userId)
+            && goalExists(userId, goalId)
+            && validContribution(request.resource.data, true);
+          allow update: if false;
+          allow delete: if isOwner(userId);
+        }
+      }
+
+      match /notifications/{notificationId} {
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow create: if request.auth != null && request.auth.uid == userId
+          && request.resource.data.keys().hasAll([
+            'notificationId', 'category', 'eventType', 'title', 'body', 'createdAt',
+            'readAt', 'deduplicationKey'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'notificationId', 'category', 'eventType', 'title', 'body', 'createdAt',
+            'readAt', 'deduplicationKey', 'context'
+          ])
+          && request.resource.data.notificationId == notificationId
+          && request.resource.data.notificationId is string
+          && request.resource.data.category is string
+          && request.resource.data.eventType is string
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 120
+          && request.resource.data.body is string
+          && request.resource.data.body.size() > 0
+          && request.resource.data.body.size() <= 500
+          && request.resource.data.deduplicationKey is string
+          && request.resource.data.deduplicationKey.size() > 0
+          && request.resource.data.deduplicationKey.size() <= 200
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.readAt == null
+          && (
+            (request.resource.data.category == 'expense'
+              && request.resource.data.eventType == 'expense_recorded')
+            || (request.resource.data.category == 'budget'
+              && request.resource.data.eventType in ['budget_80', 'budget_100', 'budget_exceeded'])
+            || (request.resource.data.category == 'goal'
+              && request.resource.data.eventType == 'goal_due')
+            || (request.resource.data.category == 'unusual_spending'
+              && request.resource.data.eventType == 'unusual_spending')
+          )
+          && (!('context' in request.resource.data)
+            || (request.resource.data.context is map
+              && request.resource.data.context.keys().hasOnly([
+                'transactionId', 'budgetId', 'period', 'goalId'
+              ])
+              && (!('transactionId' in request.resource.data.context)
+                || (request.resource.data.context.transactionId is string
+                  && request.resource.data.context.transactionId.size() <= 200))
+              && (!('budgetId' in request.resource.data.context)
+                || (request.resource.data.context.budgetId is string
+                  && request.resource.data.context.budgetId.size() <= 200))
+              && (!('period' in request.resource.data.context)
+                || (request.resource.data.context.period is string
+                  && request.resource.data.context.period.size() <= 200))
+              && (!('goalId' in request.resource.data.context)
+                || (request.resource.data.context.goalId is string
+                  && request.resource.data.context.goalId.size() <= 200))));
+        allow update: if request.auth != null && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
+          && resource.data.readAt == null
+          && request.resource.data.readAt == request.time;
+        allow delete: if false;
+      }
+
+      match /notificationSettings/{settingsId} {
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null && request.auth.uid == userId
+          && settingsId == 'preferences'
+          && request.resource.data.keys().hasOnly([
+            'expenseNotifications', 'budgetNotifications',
+            'goalReminders', 'unusualSpendingAlerts'
+          ])
+          && request.resource.data.keys().hasAll([
+            'expenseNotifications', 'budgetNotifications',
+            'goalReminders', 'unusualSpendingAlerts'
+          ])
+          && request.resource.data.expenseNotifications is bool
+          && request.resource.data.budgetNotifications is bool
+          && request.resource.data.goalReminders is bool
+          && request.resource.data.unusualSpendingAlerts is bool;
+        allow delete: if false;
+      }
+    }
+  }
+}

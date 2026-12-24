@@ -1,0 +1,129 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+/firestore_rules_tests/node_modules/
+/firestore_rules_tests/.npm-cache/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Local backend credentials and environment configuration
+.env
+.env.*
+!.env.example
+backend/*service-account*.json
+backend/serviceAccountKey.json
+/.local-rollback/
+
+# Local development Firebase project selection and project-specific config
+/android/financeai-environments.properties
+/android/app/src/development/google-services.json
+
+# Private or unreviewed financial data
+/datasets/
+/backend/ml_models/expense_categorization_model.joblib
+/backend/ml_models/expense_categorization_vectorizer.joblib
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+
+# Local configuration and credentials
+**/local.properties
+**/key.properties
+**/*service-account*.json
+**/*serviceAccount*.json
+**/*firebase-admin*.json
+**/*firebase_admin*.json
+**/*service_account*.json
+**/credentials.json
+**/credentials.*.json
+**/credential.json
+**/credential.*.json
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+**/signing*.properties
+**/keystore*.properties
+*.mobileprovision
+*.provisionprofile
+*.apk
+*.aab
+
+# Generated builds, caches, and local development state
+**/build/
+**/.gradle/
+**/.cxx/
+**/venv/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/node_modules/
+**/.npm-cache/
+**/.vs/
+**/log/
+**/logs/
+.coverage
+coverage.xml
+htmlcov/
+firebase-debug.log
+firestore-debug.log
+*.log.*
+
+# Private rollback material and project-specific report PDFs
+/.local-rollback/
+/docs/*.pdf
+/firestore.rules.pre-fe1-backup
+/firestore.rules.production-backup
+/.vscode/
+/.github/java-upgrade/
+**/Flutter/ephemeral/
+**/ephemeral/
+**/GeneratedPluginRegistrant.java
+**/GeneratedPluginRegistrant.m
+**/GeneratedPluginRegistrant.swift
+.firebase/
